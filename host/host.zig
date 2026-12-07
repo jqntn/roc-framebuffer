@@ -106,6 +106,23 @@ fn start() callconv(.c) c_int {
     exit(0);
 }
 
+const tls = struct {
+    export var _tls_index: u32 = 0xFFFFFFFF;
+    export var _tls_start: ?*anyopaque linksection(".tls") = null;
+    export var _tls_end: ?*anyopaque linksection(".tls$ZZZ") = null;
+    export var __xl_a: ?*const anyopaque linksection(".CRT$XLA") = null;
+    export var __xl_z: ?*const anyopaque linksection(".CRT$XLZ") = null;
+    export const _tls_used linksection(".rdata$T") = extern struct {
+        start: *?*anyopaque,
+        end: *?*anyopaque,
+        index: *u32,
+        callbacks: [*]?*const anyopaque,
+        zero_fill: u32 = 0,
+        characteristics: u32 = 0,
+    }{ .start = &_tls_start, .end = &_tls_end, .index = &_tls_index, .callbacks = @as([*]?*const anyopaque, @ptrCast(&__xl_a)) + 1 };
+};
+
 comptime {
     @export(&start, .{ .name = if (builtin.os.tag == .windows) "mainCRTStartup" else "main" });
+    if (builtin.os.tag == .windows) _ = tls;
 }

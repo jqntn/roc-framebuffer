@@ -29,7 +29,7 @@ pub fn build(b: *std.Build) void {
     b.getInstallStep().dependOn(&out.step);
 
     switch (os) {
-        .windows => for ([_][]const u8{ "kernel32.def.in", "user32.def.in", "gdi32.def", "ucrtbase.def.in" }) |def_in| {
+        .windows => for ([_][]const u8{ "kernel32.def.in", "user32.def.in", "gdi32.def", "ucrtbase.def.in", "ntdll.def.in" }) |def_in| {
             const name = def_in[0..std.mem.indexOfScalar(u8, def_in, '.').?];
             const cpp = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", "-E", "-P", "-w", "-x", "c", "-target", b.fmt("{t}-windows-gnu", .{arch}), "-I" });
             cpp.addDirectoryArg(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/def-include"));
