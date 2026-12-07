@@ -1,3 +1,4 @@
+const std = @import("std");
 const builtin = @import("builtin");
 
 const Fenster = extern struct {
@@ -31,6 +32,15 @@ const W = 1280;
 const H = 720;
 var buf: [W * H]u32 = undefined;
 var f: Fenster = .{ .title = "Roc", .width = W, .height = H, .buf = &buf };
+var next_row: std.atomic.Value(usize) = .init(0);
+
+fn rows(t: u64, mouse: Mouse) void {
+    while (true) {
+        const y = next_row.fetchAdd(1, .monotonic);
+        if (y >= H) return;
+        for (buf[y * W ..][0..W], 0..) |*p, x| p.* = roc_pixel(@intCast(x), @intCast(y), t, mouse);
+    }
+}
 
 fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
     _ = write(2, prefix.ptr, @intCast(prefix.len));
@@ -70,12 +80,19 @@ export fn roc_crashed(bytes: [*]const u8, len: usize) void {
 
 fn start() callconv(.c) c_int {
     if (fenster_open(&f) != 0) die("could not open a window");
+    var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
+    const io = pool.io();
+    const workers = std.Thread.getCpuCount() catch 1;
     const t0 = fenster_time();
     var last = t0;
     while (true) {
         const t: u64 = @intCast(fenster_time() - t0);
         const mouse: Mouse = .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
-        for (&buf, 0..) |*p, i| p.* = roc_pixel(@intCast(i % W), @intCast(i / W), t, mouse);
+        next_row.store(0, .monotonic);
+        var group: std.Io.Group = .init;
+        for (1..workers) |_| group.async(io, rows, .{ t, mouse });
+        rows(t, mouse);
+        group.await(io) catch {};
         if (fenster_loop(&f) != 0) break;
         if (builtin.os.tag == .windows) {
             _ = DwmFlush();
