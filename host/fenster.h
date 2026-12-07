@@ -172,6 +172,17 @@ typedef struct BINFO{
     BITMAPINFOHEADER    bmiHeader;
     RGBQUAD             bmiColors[3];
 }BINFO;
+static RECT fenster_cover(HWND hwnd, struct fenster *f) {
+  RECT c;
+  GetClientRect(hwnd, &c);
+  int w = c.right, h = c.bottom;
+  if (w * f->height > h * f->width)
+    h = w * f->height / f->width;
+  else
+    w = h * f->width / f->height;
+  int x = (c.right - w) / 2, y = (c.bottom - h) / 2;
+  return (RECT){x, y, x + w, y + h};
+}
 static LRESULT CALLBACK fenster_wndproc(HWND hwnd, UINT msg, WPARAM wParam,
                                         LPARAM lParam) {
   struct fenster *f = (struct fenster *)GetWindowLongPtr(hwnd, GWLP_USERDATA);
@@ -179,14 +190,14 @@ static LRESULT CALLBACK fenster_wndproc(HWND hwnd, UINT msg, WPARAM wParam,
   case WM_PAINT: {
     PAINTSTRUCT ps;
     HDC hdc = BeginPaint(hwnd, &ps);
-    RECT rc;
-    GetClientRect(hwnd, &rc);
+    RECT d = fenster_cover(hwnd, f);
     BINFO bi = {{sizeof(bi), f->width, -f->height, 1, 32, BI_BITFIELDS}};
     bi.bmiColors[0].rgbRed = 0xff;
     bi.bmiColors[1].rgbGreen = 0xff;
     bi.bmiColors[2].rgbBlue = 0xff;
     SetStretchBltMode(hdc, COLORONCOLOR);
-    StretchDIBits(hdc, 0, 0, rc.right, rc.bottom, 0, 0, f->width, f->height,
+    StretchDIBits(hdc, d.left, d.top, d.right - d.left, d.bottom - d.top, 0, 0,
+                  f->width, f->height,
                   f->buf, (BITMAPINFO *)&bi, DIB_RGB_COLORS, SRCCOPY);
     EndPaint(hwnd, &ps);
   } break;
@@ -198,10 +209,9 @@ static LRESULT CALLBACK fenster_wndproc(HWND hwnd, UINT msg, WPARAM wParam,
     f->mouse = (msg == WM_LBUTTONDOWN);
     break;
   case WM_MOUSEMOVE: {
-    RECT rc;
-    GetClientRect(hwnd, &rc);
-    f->x = LOWORD(lParam) * f->width / max(1, rc.right);
-    f->y = HIWORD(lParam) * f->height / max(1, rc.bottom);
+    RECT d = fenster_cover(hwnd, f);
+    f->x = (LOWORD(lParam) - d.left) * f->width / max(1, d.right - d.left);
+    f->y = (HIWORD(lParam) - d.top) * f->height / max(1, d.bottom - d.top);
   } break;
   case WM_KEYDOWN:
   case WM_KEYUP: {
