@@ -1,0 +1,33 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x64win, os: windows-latest }
+          - { target: arm64win, os: windows-11-arm }
+          - { target: x64glibc, os: ubuntu-latest }
+          - { target: arm64glibc, os: ubuntu-24.04-arm }
+          - { target: x64mac, os: macos-15-intel }
+          - { target: arm64mac, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+      - run: zig build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: platform/targets
+          if-no-files-found: error
