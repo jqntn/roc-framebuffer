@@ -24,21 +24,21 @@ extern fn realloc(ptr: *anyopaque, size: usize) ?*anyopaque;
 extern fn free(ptr: *anyopaque) void;
 extern fn write(fd: c_int, buf: [*]const u8, len: c_uint) c_int;
 extern fn exit(code: c_int) noreturn;
-extern fn roc_pixel(x: i32, y: i32, t: u64, mouse: Mouse) u32;
+extern fn roc_size() Size;
+extern fn roc_pixel(x: i32, y: i32, w: i32, h: i32, t: u64, mouse: Mouse) u32;
 
+const Size = extern struct { height: i32, width: i32 };
 const Mouse = extern struct { x: i32, y: i32, down: bool };
 
-const W = 1280;
-const H = 720;
-var buf: [W * H]u32 = undefined;
-var f: Fenster = .{ .title = "Roc", .width = W, .height = H, .buf = &buf };
+var f: Fenster = undefined;
 var next_row: std.atomic.Value(usize) = .init(0);
 
 fn rows(t: u64, mouse: Mouse) void {
+    const w: usize = @intCast(f.width);
     while (true) {
         const y = next_row.fetchAdd(1, .monotonic);
-        if (y >= H) return;
-        for (buf[y * W ..][0..W], 0..) |*p, x| p.* = roc_pixel(@intCast(x), @intCast(y), t, mouse);
+        if (y >= f.height) return;
+        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(@intCast(x), @intCast(y), f.width, f.height, t, mouse);
     }
 }
 
@@ -79,6 +79,11 @@ export fn roc_crashed(bytes: [*]const u8, len: usize) void {
 }
 
 fn start() callconv(.c) c_int {
+    const size = roc_size();
+    if (size.width < 1 or size.height < 1 or size.width > 8192 or size.height > 8192) die("size: width and height must be in 1..8192");
+    const n: usize = @intCast(size.width * size.height);
+    const buf: [*]u32 = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
+    f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = buf };
     if (fenster_open(&f) != 0) die("could not open a window");
     var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
     const io = pool.io();

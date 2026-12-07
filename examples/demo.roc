@@ -1,7 +1,10 @@
-app [pixel] { pf: platform "../platform/main.roc" }
+app [size, pixel] { pf: platform "../platform/main.roc" }
 
-pixel : I32, I32, U64, { x : I32, y : I32, down : Bool } -> U32
-pixel = |x, y, ms, mouse| {
+size : () -> { width : I32, height : I32 }
+size = || { width: 1280, height: 720 }
+
+pixel : I32, I32, I32, I32, U64, { x : I32, y : I32, down : Bool } -> U32
+pixel = |x, y, _width, _height, ms, mouse| {
 	t = (ms * 60 // 1000).to_u32_wrap()
 	if (x - mouse.x).abs() < 8 and (y - mouse.y).abs() < 8 {
 		if (mouse.down) 0xFF4040 else 0xFFFFFF
