@@ -1,17 +1,11 @@
 platform ""
 	requires {
-		main! : () => {}
+		pixel : I32, I32, U64, { x : I32, y : I32, down : Bool } -> U32
 	}
-	exposes [Fb]
+	exposes []
 	packages {}
-	provides { "roc_main": main_for_host! }
-	hosted {
-		"roc_fb_key": Fb.key!,
-		"roc_fb_mouse": Fb.mouse!,
-		"roc_fb_open": Fb.open!,
-		"roc_fb_time": Fb.time!,
-		"roc_fb_update": Fb.update!,
-	}
+	provides { "roc_pixel": pixel_for_host }
+	hosted {}
 	targets: {
 		inputs_dir: "targets/",
 		x64win: { inputs: ["host.lib", app, "kernel32.lib", "user32.lib", "gdi32.lib", "ucrtbase.lib", "ntdll.lib", "dwmapi.lib"] },
@@ -22,7 +16,5 @@ platform ""
 		arm64mac: { inputs: ["libhost.a", app] },
 	}
 
-import Fb
-
-main_for_host! : () => {}
-main_for_host! = main!
+pixel_for_host : I32, I32, U64, { x : I32, y : I32, down : Bool } -> U32
+pixel_for_host = pixel

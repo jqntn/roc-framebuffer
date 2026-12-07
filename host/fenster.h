@@ -292,7 +292,6 @@ FENSTER_API int fenster_open(struct fenster *f) {
 FENSTER_API void fenster_close(struct fenster *f) { XCloseDisplay(f->dpy); }
 FENSTER_API int fenster_loop(struct fenster *f) {
   XEvent ev;
-  f->img->data = (char *)f->buf;
   XPutImage(f->dpy, f->w, f->gc, f->img, 0, 0, 0, 0, f->width, f->height);
   XFlush(f->dpy);
   while (XPending(f->dpy)) {
