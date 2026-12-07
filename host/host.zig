@@ -1,0 +1,111 @@
+const builtin = @import("builtin");
+
+const Fenster = extern struct {
+    title: [*:0]const u8,
+    width: c_int,
+    height: c_int,
+    buf: [*]u32,
+    keys: [256]c_int = @splat(0),
+    mod: c_int = 0,
+    x: c_int = 0,
+    y: c_int = 0,
+    mouse: c_int = 0,
+    native: [4]usize = @splat(0),
+};
+
+extern fn fenster_open(f: *Fenster) c_int;
+extern fn fenster_loop(f: *Fenster) c_int;
+extern fn fenster_time() i64;
+extern fn fenster_sleep(ms: i64) void;
+extern fn malloc(size: usize) ?*anyopaque;
+extern fn calloc(n: usize, size: usize) ?*anyopaque;
+extern fn realloc(ptr: *anyopaque, size: usize) ?*anyopaque;
+extern fn free(ptr: *anyopaque) void;
+extern fn write(fd: c_int, buf: [*]const u8, len: c_uint) c_int;
+extern fn exit(code: c_int) noreturn;
+extern fn roc_main() void;
+
+const RocList = extern struct { bytes: ?[*]u32, len: usize, cap: usize };
+const Mouse = extern struct { x: i32, y: i32, down: bool };
+
+var f: Fenster = undefined;
+var last: i64 = 0;
+
+fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
+    _ = write(2, prefix.ptr, @intCast(prefix.len));
+    _ = write(2, bytes, @intCast(len));
+    _ = write(2, "\n", 1);
+}
+
+fn die(msg: []const u8) noreturn {
+    print("roc-framebuffer: ", msg.ptr, msg.len);
+    exit(1);
+}
+
+export fn roc_alloc(len: usize, _: usize) *anyopaque {
+    return malloc(len) orelse die("out of memory");
+}
+
+export fn roc_realloc(ptr: *anyopaque, len: usize, _: usize) *anyopaque {
+    return realloc(ptr, len) orelse die("out of memory");
+}
+
+export fn roc_dealloc(ptr: *anyopaque, _: usize) void {
+    free(ptr);
+}
+
+export fn roc_dbg(bytes: [*]const u8, len: usize) void {
+    print("[dbg] ", bytes, len);
+}
+
+export fn roc_expect_failed(bytes: [*]const u8, len: usize) void {
+    print("expect failed: ", bytes, len);
+}
+
+export fn roc_crashed(bytes: [*]const u8, len: usize) void {
+    print("Roc crashed: ", bytes, len);
+    exit(1);
+}
+
+export fn roc_fb_open(w: u64, h: u64) void {
+    if (w == 0 or h == 0 or w > 8192 or h > 8192) die("open!: width and height must be in 1..8192");
+    const buf: [*]u32 = @ptrCast(@alignCast(calloc(w * h, 4) orelse die("out of memory")));
+    f = .{ .title = "Roc", .width = @intCast(w), .height = @intCast(h), .buf = buf };
+    if (fenster_open(&f) != 0) die("open!: could not open a window");
+    last = fenster_time();
+}
+
+export fn roc_fb_update(pixels: RocList) bool {
+    const n: usize = @intCast(f.width * f.height);
+    if (pixels.bytes) |src| @memcpy(f.buf[0..@min(n, pixels.len)], src[0..@min(n, pixels.len)]);
+    release(pixels);
+    const elapsed = fenster_time() - last;
+    if (elapsed < 16) fenster_sleep(16 - elapsed);
+    last = fenster_time();
+    return fenster_loop(&f) == 0;
+}
+
+export fn roc_fb_mouse() Mouse {
+    return .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
+}
+
+export fn roc_fb_key(k: u8) bool {
+    return f.keys[k] != 0;
+}
+
+fn release(list: RocList) void {
+    if (list.cap == 0) return;
+    const data = if (list.cap & 1 != 0) list.cap & ~@as(usize, 1) else @intFromPtr(list.bytes);
+    if (data == 0) return;
+    const rc: *isize = @ptrFromInt(data - @sizeOf(usize));
+    if (rc.* != 0 and @atomicRmw(isize, rc, .Sub, 1, .acq_rel) == 1) free(rc);
+}
+
+fn start() callconv(.c) c_int {
+    roc_main();
+    exit(0);
+}
+
+comptime {
+    @export(&start, .{ .name = if (builtin.os.tag == .windows) "mainCRTStartup" else "main" });
+}

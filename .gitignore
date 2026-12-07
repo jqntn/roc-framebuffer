@@ -1,0 +1,10 @@
+*
+!*.*
+!*/
+.zig-cache/
+*.exe
+*.lib
+*.o
+*.a
+*.so
+*.tbd
