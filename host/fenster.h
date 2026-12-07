@@ -179,19 +179,15 @@ static LRESULT CALLBACK fenster_wndproc(HWND hwnd, UINT msg, WPARAM wParam,
   case WM_PAINT: {
     PAINTSTRUCT ps;
     HDC hdc = BeginPaint(hwnd, &ps);
-    HDC memdc = CreateCompatibleDC(hdc);
-    HBITMAP hbmp = CreateCompatibleBitmap(hdc, f->width, f->height);
-    HBITMAP oldbmp = SelectObject(memdc, hbmp);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
     BINFO bi = {{sizeof(bi), f->width, -f->height, 1, 32, BI_BITFIELDS}};
     bi.bmiColors[0].rgbRed = 0xff;
     bi.bmiColors[1].rgbGreen = 0xff;
     bi.bmiColors[2].rgbBlue = 0xff;
-    SetDIBitsToDevice(memdc, 0, 0, f->width, f->height, 0, 0, 0, f->height,
-                      f->buf, (BITMAPINFO *)&bi, DIB_RGB_COLORS);
-    BitBlt(hdc, 0, 0, f->width, f->height, memdc, 0, 0, SRCCOPY);
-    SelectObject(memdc, oldbmp);
-    DeleteObject(hbmp);
-    DeleteDC(memdc);
+    SetStretchBltMode(hdc, COLORONCOLOR);
+    StretchDIBits(hdc, 0, 0, rc.right, rc.bottom, 0, 0, f->width, f->height,
+                  f->buf, (BITMAPINFO *)&bi, DIB_RGB_COLORS, SRCCOPY);
     EndPaint(hwnd, &ps);
   } break;
   case WM_CLOSE:
@@ -201,9 +197,12 @@ static LRESULT CALLBACK fenster_wndproc(HWND hwnd, UINT msg, WPARAM wParam,
   case WM_LBUTTONUP:
     f->mouse = (msg == WM_LBUTTONDOWN);
     break;
-  case WM_MOUSEMOVE:
-    f->y = HIWORD(lParam), f->x = LOWORD(lParam);
-    break;
+  case WM_MOUSEMOVE: {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    f->x = LOWORD(lParam) * f->width / max(1, rc.right);
+    f->y = HIWORD(lParam) * f->height / max(1, rc.bottom);
+  } break;
   case WM_KEYDOWN:
   case WM_KEYUP: {
     f->mod = ((GetKeyState(VK_CONTROL) & 0x8000) >> 15) |
