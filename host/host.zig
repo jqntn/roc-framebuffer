@@ -28,6 +28,7 @@ extern fn roc_main() void;
 
 const RocList = extern struct { bytes: ?[*]u32, len: usize, cap: usize };
 const Mouse = extern struct { x: i32, y: i32, down: bool };
+const Update = extern struct { pixels: RocList, open: bool };
 
 var f: Fenster = undefined;
 var last: i64 = 0;
@@ -69,19 +70,21 @@ export fn roc_crashed(bytes: [*]const u8, len: usize) void {
     exit(1);
 }
 
-export fn roc_fb_open(w: u64, h: u64) void {
+export fn roc_fb_open(w: u64, h: u64) RocList {
     if (w == 0 or h == 0 or w > 8192 or h > 8192) die("open!: width and height must be in 1..8192");
-    const buf: [*]u32 = @ptrCast(@alignCast(calloc(w * h, 4) orelse die("out of memory")));
-    f = .{ .title = "Roc", .width = @intCast(w), .height = @intCast(h), .buf = buf };
+    const n: usize = @intCast(w * h);
+    const mem: [*]usize = @ptrCast(@alignCast(calloc(1, @sizeOf(usize) + n * 4) orelse die("out of memory")));
+    mem[0] = 1;
+    f = .{ .title = "Roc", .width = @intCast(w), .height = @intCast(h), .buf = @ptrCast(mem + 1) };
     if (fenster_open(&f) != 0) die("open!: could not open a window");
     last = fenster_time();
     t0 = last;
+    return .{ .bytes = f.buf, .len = n, .cap = n << 1 };
 }
 
-export fn roc_fb_update(pixels: RocList) bool {
-    const n: usize = @intCast(f.width * f.height);
-    if (pixels.bytes) |src| @memcpy(f.buf[0..@min(n, pixels.len)], src[0..@min(n, pixels.len)]);
-    release(pixels);
+export fn roc_fb_update(pixels: RocList) Update {
+    if (pixels.len < @as(usize, @intCast(f.width * f.height))) die("update!: pixels must have width * height entries");
+    f.buf = pixels.bytes.?;
     const open = fenster_loop(&f) == 0;
     if (builtin.os.tag == .windows) {
         _ = DwmFlush();
@@ -90,7 +93,7 @@ export fn roc_fb_update(pixels: RocList) bool {
         if (elapsed < 16) fenster_sleep(16 - elapsed);
         last = fenster_time();
     }
-    return open;
+    return .{ .pixels = pixels, .open = open };
 }
 
 export fn roc_fb_mouse() Mouse {
@@ -103,14 +106,6 @@ export fn roc_fb_time() u64 {
 
 export fn roc_fb_key(k: u8) bool {
     return f.keys[k] != 0;
-}
-
-fn release(list: RocList) void {
-    if (list.cap == 0) return;
-    const data = if (list.cap & 1 != 0) list.cap & ~@as(usize, 1) else @intFromPtr(list.bytes);
-    if (data == 0) return;
-    const rc: *isize = @ptrFromInt(data - @sizeOf(usize));
-    if (rc.* != 0 and @atomicRmw(isize, rc, .Sub, 1, .acq_rel) == 1) free(rc);
 }
 
 fn start() callconv(.c) c_int {
