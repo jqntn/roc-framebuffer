@@ -4,10 +4,7 @@ import pf.Fb
 
 main! = || {
 	Fb.open!(320, 240)
-	var $t = 0
-	while Fb.update!(frame($t, Fb.mouse!())) {
-		$t = $t + 1
-	}
+	while Fb.update!(frame((Fb.time!() * 60 // 1000).to_u32_wrap(), Fb.mouse!())) {}
 }
 
 frame : U32, { x : I32, y : I32, down : Bool } -> List(U32)

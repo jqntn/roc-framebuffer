@@ -9,6 +9,7 @@ platform ""
 		"roc_fb_key": Fb.key!,
 		"roc_fb_mouse": Fb.mouse!,
 		"roc_fb_open": Fb.open!,
+		"roc_fb_time": Fb.time!,
 		"roc_fb_update": Fb.update!,
 	}
 	targets: {

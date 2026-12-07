@@ -31,6 +31,7 @@ const Mouse = extern struct { x: i32, y: i32, down: bool };
 
 var f: Fenster = undefined;
 var last: i64 = 0;
+var t0: i64 = 0;
 
 fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
     _ = write(2, prefix.ptr, @intCast(prefix.len));
@@ -74,6 +75,7 @@ export fn roc_fb_open(w: u64, h: u64) void {
     f = .{ .title = "Roc", .width = @intCast(w), .height = @intCast(h), .buf = buf };
     if (fenster_open(&f) != 0) die("open!: could not open a window");
     last = fenster_time();
+    t0 = last;
 }
 
 export fn roc_fb_update(pixels: RocList) bool {
@@ -93,6 +95,10 @@ export fn roc_fb_update(pixels: RocList) bool {
 
 export fn roc_fb_mouse() Mouse {
     return .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
+}
+
+export fn roc_fb_time() u64 {
+    return @intCast(@max(0, fenster_time() - t0));
 }
 
 export fn roc_fb_key(k: u8) bool {
