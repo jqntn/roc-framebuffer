@@ -232,9 +232,11 @@ FENSTER_API int fenster_open(struct fenster *f) {
   RegisterClassEx(&wc);
   RECT r = {0, 0, f->width, f->height};
   AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, WS_EX_CLIENTEDGE);
-  f->hwnd = CreateWindowEx(WS_EX_CLIENTEDGE, f->title, f->title,
-                           WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
-                           r.right - r.left, r.bottom - r.top, NULL, NULL, hInstance, NULL);
+  int ww = r.right - r.left, wh = r.bottom - r.top;
+  f->hwnd = CreateWindowEx(WS_EX_CLIENTEDGE, f->title, f->title, WS_OVERLAPPEDWINDOW,
+                           max(0, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2),
+                           max(0, (GetSystemMetrics(SM_CYSCREEN) - wh) / 2),
+                           ww, wh, NULL, NULL, hInstance, NULL);
 
   if (f->hwnd == NULL)
     return -1;
