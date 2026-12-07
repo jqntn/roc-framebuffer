@@ -17,6 +17,7 @@ extern fn fenster_open(f: *Fenster) c_int;
 extern fn fenster_loop(f: *Fenster) c_int;
 extern fn fenster_time() i64;
 extern fn fenster_sleep(ms: i64) void;
+extern fn DwmFlush() c_long;
 extern fn malloc(size: usize) ?*anyopaque;
 extern fn calloc(n: usize, size: usize) ?*anyopaque;
 extern fn realloc(ptr: *anyopaque, size: usize) ?*anyopaque;
@@ -79,10 +80,15 @@ export fn roc_fb_update(pixels: RocList) bool {
     const n: usize = @intCast(f.width * f.height);
     if (pixels.bytes) |src| @memcpy(f.buf[0..@min(n, pixels.len)], src[0..@min(n, pixels.len)]);
     release(pixels);
-    const elapsed = fenster_time() - last;
-    if (elapsed < 16) fenster_sleep(16 - elapsed);
-    last = fenster_time();
-    return fenster_loop(&f) == 0;
+    const open = fenster_loop(&f) == 0;
+    if (builtin.os.tag == .windows) {
+        _ = DwmFlush();
+    } else {
+        const elapsed = fenster_time() - last;
+        if (elapsed < 16) fenster_sleep(16 - elapsed);
+        last = fenster_time();
+    }
+    return open;
 }
 
 export fn roc_fb_mouse() Mouse {
