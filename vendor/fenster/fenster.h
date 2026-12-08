@@ -161,36 +161,37 @@ FENSTER_API int fenster_loop(struct fenster *f) {
   while (!dispatch_semaphore_wait(f->vblank, DISPATCH_TIME_NOW))
     ;
   msg1(void, msg(id, f->wnd, "contentView"), "setNeedsDisplay:", BOOL, YES);
-  id ev = msg4(id, NSApp,
-               "nextEventMatchingMask:untilDate:inMode:dequeue:", NSUInteger,
-               NSUIntegerMax, id, NULL, id, NSDefaultRunLoopMode, BOOL, YES);
-  if (!ev)
-    return 0;
-  NSUInteger evtype = msg(NSUInteger, ev, "type");
-  switch (evtype) {
-  case 1: /* NSEventTypeMouseDown */
-    f->mouse |= 1;
-    break;
-  case 2: /* NSEventTypeMouseUp*/
-    f->mouse &= ~1;
-    break;
-  case 5:
-  case 6: { /* NSEventTypeMouseMoved */
-    CGPoint xy = msg(CGPoint, ev, "locationInWindow");
-    f->x = (int)xy.x;
-    f->y = (int)(f->height - xy.y);
-    return 0;
+  id ev;
+  while ((ev = msg4(id, NSApp,
+                    "nextEventMatchingMask:untilDate:inMode:dequeue:",
+                    NSUInteger, NSUIntegerMax, id, NULL, id,
+                    NSDefaultRunLoopMode, BOOL, YES))) {
+    NSUInteger evtype = msg(NSUInteger, ev, "type");
+    switch (evtype) {
+    case 1: /* NSEventTypeMouseDown */
+      f->mouse |= 1;
+      break;
+    case 2: /* NSEventTypeMouseUp*/
+      f->mouse &= ~1;
+      break;
+    case 5:
+    case 6: { /* NSEventTypeMouseMoved */
+      CGPoint xy = msg(CGPoint, ev, "locationInWindow");
+      f->x = (int)xy.x;
+      f->y = (int)(f->height - xy.y);
+      continue;
+    }
+    case 10: /*NSEventTypeKeyDown*/
+    case 11: /*NSEventTypeKeyUp:*/ {
+      NSUInteger k = msg(NSUInteger, ev, "keyCode");
+      f->keys[k < 127 ? FENSTER_KEYCODES[k] : 0] = evtype == 10;
+      NSUInteger mod = msg(NSUInteger, ev, "modifierFlags") >> 17;
+      f->mod = (mod & 0xc) | ((mod & 1) << 1) | ((mod >> 1) & 1);
+      continue;
+    }
+    }
+    msg1(void, NSApp, "sendEvent:", id, ev);
   }
-  case 10: /*NSEventTypeKeyDown*/
-  case 11: /*NSEventTypeKeyUp:*/ {
-    NSUInteger k = msg(NSUInteger, ev, "keyCode");
-    f->keys[k < 127 ? FENSTER_KEYCODES[k] : 0] = evtype == 10;
-    NSUInteger mod = msg(NSUInteger, ev, "modifierFlags") >> 17;
-    f->mod = (mod & 0xc) | ((mod & 1) << 1) | ((mod >> 1) & 1);
-    return 0;
-  }
-  }
-  msg1(void, NSApp, "sendEvent:", id, ev);
   return 0;
 }
 #elif defined(_WIN32)

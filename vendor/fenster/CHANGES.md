@@ -25,3 +25,4 @@ Based on [zserge/fenster](https://github.com/zserge/fenster) at `e700581`. Only 
 
 - Vblank sync via a `CVDisplayLink` signalling a semaphore; `fenster_loop` waits on it (100 ms timeout) and drains extra signals. With `vsync` 0 it only drains.
 - `fenster_open` fails if the display link cannot be created. Links `CoreVideo`.
+- `fenster_loop` handles every pending event instead of one per call.
