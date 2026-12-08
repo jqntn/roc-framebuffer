@@ -22,6 +22,7 @@ extern fn realloc(ptr: *anyopaque, size: usize) ?*anyopaque;
 extern fn free(ptr: *anyopaque) void;
 extern fn write(fd: c_int, buf: [*]const u8, len: c_uint) c_int;
 extern fn exit(code: c_int) noreturn;
+extern fn getenv(name: [*:0]const u8) ?[*:0]const u8;
 extern fn roc_size() Size;
 extern fn roc_init() Frame;
 extern fn roc_update(state: *anyopaque, items: RocList) Frame;
@@ -141,13 +142,15 @@ fn start() callconv(.c) c_int {
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
     _ = std.Thread.spawn(.{}, render, .{ io, workers }) catch die("could not start the render thread");
+    const pipeline = if (getenv("ROC_FB_PIPELINE")) |v| std.mem.eql(u8, std.mem.span(v), "1") else false;
     var front: usize = 0;
     while (true) {
         filled.waitUncancelable(io);
         f.buf = bufs[front];
         front ^= 1;
-        empty.post(io);
+        if (pipeline) empty.post(io);
         if (fenster_loop(&f) != 0) break;
+        if (!pipeline) empty.post(io);
     }
     exit(0);
 }

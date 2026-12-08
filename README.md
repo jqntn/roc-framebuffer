@@ -39,6 +39,10 @@ Each frame the host calls `update!` once on one thread, then calls `pixel(state,
 
 See `examples/demo.roc`.
 
+## Pipelining
+
+Set `ROC_FB_PIPELINE=1` to render the next frame while the window presents the current one. It is off by default because it adds one frame of input lag. It only raises the frame rate when rendering a frame takes almost a whole display refresh, so that presenting it would miss the next vblank.
+
 ## Caveats
 
 **Use `--opt=speed` or a built binary, not plain `roc demo.roc`.** In its default dev mode, `roc file.roc` runs the app through Roc's machine-code shim instead of linking it. Every call into Roc becomes several times slower and gets much worse across threads: the demo drops from about 1 ms per frame to about 175 ms. `roc build --opt=dev` followed by running the binary does not have this problem.
