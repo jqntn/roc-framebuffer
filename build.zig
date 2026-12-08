@@ -21,7 +21,7 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseFast,
         .link_libc = true,
     }) });
-    host.root_module.addCSourceFile(.{ .file = b.path("host/fenster.h"), .language = .c });
+    host.root_module.addCSourceFile(.{ .file = b.path("vendor/fenster/fenster.h"), .language = .c });
     host.bundle_compiler_rt = true;
 
     const out = b.addUpdateSourceFiles();
