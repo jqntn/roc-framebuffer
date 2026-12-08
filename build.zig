@@ -31,12 +31,16 @@ pub fn build(b: *std.Build) void {
     switch (os) {
         .windows => for ([_][]const u8{ "kernel32.def.in", "user32.def.in", "gdi32.def", "ucrtbase.def.in", "ntdll.def.in", "dwmapi.def" }) |def_in| {
             const name = def_in[0..std.mem.indexOfScalar(u8, def_in, '.').?];
-            const cpp = b.addSystemCommand(&.{ b.graph.zig_exe, "cc", "-E", "-P", "-w", "-x", "c", "-target", b.fmt("{t}-windows-gnu", .{arch}), "-I" });
+            const cpp = std.Build.Step.Run.create(b, "zig cc");
+            cpp.addFileArg(.zig_exe);
+            cpp.addArgs(&.{ "cc", "-E", "-P", "-w", "-x", "c", "-target", b.fmt("{t}-windows-gnu", .{arch}), "-I" });
             cpp.addDirectoryArg(std.Build.LazyPath.zig_lib.path(b, "libc/mingw/def-include"));
             cpp.addFileArg(std.Build.LazyPath.zig_lib.path(b, b.fmt("libc/mingw/lib-common/{s}", .{def_in})));
             cpp.addArg("-o");
             const def = cpp.addOutputFileArg(b.fmt("{s}.def", .{name}));
-            const dlltool = b.addSystemCommand(&.{ b.graph.zig_exe, "dlltool", "-m", if (arch == .aarch64) "arm64" else "i386:x86-64", "-d" });
+            const dlltool = std.Build.Step.Run.create(b, "zig dlltool");
+            dlltool.addFileArg(.zig_exe);
+            dlltool.addArgs(&.{ "dlltool", "-m", if (arch == .aarch64) "arm64" else "i386:x86-64", "-d" });
             dlltool.addFileArg(def);
             dlltool.addArg("-l");
             out.addCopyFileToSource(dlltool.addOutputFileArg(b.fmt("{s}.lib", .{name})), b.fmt("{s}/{s}.lib", .{ dir, name }));
