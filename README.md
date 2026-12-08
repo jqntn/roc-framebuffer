@@ -1,5 +1,7 @@
 # roc-framebuffer
 
+![The demo: an animated gradient, a yellow circle moved with the arrow keys, green dots dropped by clicking, and the mouse square](docs/screenshot.png)
+
 A Roc platform that draws a window pixel by pixel, like a fragment shader. The Zig host calls your pure `pixel` function for every pixel, spread across all CPU cores.
 
 ## Build and run
