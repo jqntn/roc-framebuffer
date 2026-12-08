@@ -288,15 +288,16 @@ FENSTER_API void fenster_close(struct fenster *f) { (void)f; }
 
 FENSTER_API int fenster_loop(struct fenster *f) {
   MSG msg;
+  InvalidateRect(f->hwnd, NULL, TRUE);
+  UpdateWindow(f->hwnd);
+  if (f->vsync)
+    DwmFlush();
   while (PeekMessage(&msg, NULL, 0, 0, PM_REMOVE)) {
     if (msg.message == WM_QUIT)
       return -1;
     TranslateMessage(&msg);
     DispatchMessage(&msg);
   }
-  InvalidateRect(f->hwnd, NULL, TRUE);
-  if (f->vsync)
-    DwmFlush();
   return 0;
 }
 #else

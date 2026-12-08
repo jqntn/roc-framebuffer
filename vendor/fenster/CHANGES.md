@@ -12,6 +12,7 @@ Based on [zserge/fenster](https://github.com/zserge/fenster) at `e700581`. Only 
 - Framebuffer is scaled to cover the client area with aspect ratio kept (`StretchDIBits`), replacing the memory DC + `BitBlt` copy.
 - Mouse coordinates are mapped back to framebuffer space.
 - Vblank sync via `DwmFlush`. Links `dwmapi`.
+- `fenster_loop` paints the current frame (`UpdateWindow`), waits for vblank, then processes messages, so input is read right before the host renders the next frame.
 
 ## Linux
 
