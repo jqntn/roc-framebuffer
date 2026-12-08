@@ -25,28 +25,37 @@ extern fn free(ptr: *anyopaque) void;
 extern fn write(fd: c_int, buf: [*]const u8, len: c_uint) c_int;
 extern fn exit(code: c_int) noreturn;
 extern fn roc_size() Size;
-extern fn roc_init() *anyopaque;
-extern fn roc_update(state: *anyopaque) *anyopaque;
-extern fn roc_pixel(state: *anyopaque, x: i32, y: i32, w: i32, h: i32) u32;
+extern fn roc_init() Frame;
+extern fn roc_update(state: *anyopaque, items: RocList) Frame;
+extern fn roc_pixel(state: *anyopaque, items: RocList, x: i32, y: i32, w: i32, h: i32) u32;
 
 const Size = extern struct { height: i32, width: i32 };
 const Mouse = extern struct { x: i32, y: i32, down: bool };
+const RocList = extern struct { bytes: ?[*]u8, len: usize, cap: usize };
+const Frame = extern struct { items: RocList, state: *anyopaque };
 
 var f: Fenster = undefined;
 var t0: i64 = 0;
 var next_row: std.atomic.Value(usize) = .init(0);
 
-fn rows(state: *anyopaque) void {
+fn rows(state: *anyopaque, items: RocList) void {
     const w: usize = @intCast(f.width);
     while (true) {
         const y = next_row.fetchAdd(1, .monotonic);
         if (y >= f.height) return;
-        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(state, @intCast(x), @intCast(y), f.width, f.height);
+        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(state, items, @intCast(x), @intCast(y), f.width, f.height);
     }
 }
 
 fn refcount(box: *anyopaque) *isize {
     return @ptrFromInt(@intFromPtr(box) - @sizeOf(isize));
+}
+
+fn listRefcount(list: RocList) ?*isize {
+    if (list.cap == 0) return null;
+    const data = if (list.cap & 1 != 0) list.cap & ~@as(usize, 1) else @intFromPtr(list.bytes);
+    if (data == 0) return null;
+    return @ptrFromInt(data - @sizeOf(isize));
 }
 
 fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
@@ -109,16 +118,20 @@ fn start() callconv(.c) c_int {
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
     var last = t0;
-    var state = roc_init();
+    var frame = roc_init();
     while (true) {
-        state = roc_update(state);
-        refcount(state).* = 0;
+        frame = roc_update(frame.state, frame.items);
+        refcount(frame.state).* = 0;
+        const items_rc = listRefcount(frame.items);
+        const items_count = if (items_rc) |rc| rc.* else 0;
+        if (items_rc) |rc| rc.* = 0;
         next_row.store(0, .monotonic);
         var group: std.Io.Group = .init;
-        for (1..workers) |_| group.async(io, rows, .{state});
-        rows(state);
+        for (1..workers) |_| group.async(io, rows, .{ frame.state, frame.items });
+        rows(frame.state, frame.items);
         group.await(io) catch {};
-        refcount(state).* = 1;
+        if (items_rc) |rc| rc.* = items_count;
+        refcount(frame.state).* = 1;
         if (fenster_loop(&f) != 0) break;
         if (builtin.os.tag == .windows) {
             _ = DwmFlush();

@@ -1,9 +1,9 @@
 platform ""
 	requires {
-		[State : state] for init : () -> state,
+		[State : state, Item : item] for init : () -> (state, List(item)),
 		size : () -> { width : I32, height : I32 },
-		update! : State => State,
-		pixel : State, I32, I32, I32, I32 -> U32,
+		update! : State, List(Item) => (State, List(Item)),
+		pixel : State, List(Item), I32, I32, I32, I32 -> U32,
 	}
 	exposes [Fb]
 	packages {}
@@ -25,14 +25,20 @@ platform ""
 
 import Fb
 
-init_for_host : () -> Box(State)
-init_for_host = || Box.box(init())
+init_for_host : () -> { items : List(Item), state : Box(State) }
+init_for_host = || {
+	(state, items) = init()
+	{ items: items, state: Box.box(state) }
+}
 
 size_for_host : () -> { width : I32, height : I32 }
 size_for_host = size
 
-update_for_host! : Box(State) => Box(State)
-update_for_host! = |state| Box.box(update!(Box.unbox(state)))
+update_for_host! : Box(State), List(Item) => { items : List(Item), state : Box(State) }
+update_for_host! = |boxed, items| {
+	(state, next) = update!(Box.unbox(boxed), items)
+	{ items: next, state: Box.box(state) }
+}
 
-pixel_for_host : Box(State), I32, I32, I32, I32 -> U32
-pixel_for_host = |state, x, y, width, height| pixel(Box.unbox(state), x, y, width, height)
+pixel_for_host : Box(State), List(Item), I32, I32, I32, I32 -> U32
+pixel_for_host = |state, items, x, y, width, height| pixel(Box.unbox(state), items, x, y, width, height)
