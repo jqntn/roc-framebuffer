@@ -6,7 +6,7 @@ A Roc platform that draws a window pixel by pixel, like a fragment shader. The Z
 
 ## Build and run
 
-Requires Zig 0.17.1 (and `libx11-dev` on Linux).
+Requires Zig 0.17.1 (and `libx11-dev`, `libx11-xcb-dev` and `libxcb-present-dev` on Linux).
 
 ```sh
 zig build

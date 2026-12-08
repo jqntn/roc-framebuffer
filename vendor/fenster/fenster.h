@@ -3,15 +3,20 @@
 
 #if defined(__APPLE__)
 #include <CoreGraphics/CoreGraphics.h>
+#include <CoreVideo/CoreVideo.h>
+#include <dispatch/dispatch.h>
 #include <objc/NSObjCRuntime.h>
 #include <objc/objc-runtime.h>
 #elif defined(_WIN32)
 #include <windows.h>
+#include <dwmapi.h>
 #else
 #define _DEFAULT_SOURCE 1
 #include <X11/XKBlib.h>
+#include <X11/Xlib-xcb.h>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
+#include <xcb/present.h>
 #include <time.h>
 #endif
 
@@ -30,6 +35,7 @@ struct fenster {
   int mouse;
 #if defined(__APPLE__)
   id wnd;
+  dispatch_semaphore_t vblank;
 #elif defined(_WIN32)
   HWND hwnd;
 #else
@@ -37,6 +43,8 @@ struct fenster {
   Window w;
   GC gc;
   XImage *img;
+  Pixmap pm;
+  xcb_special_event_t *present;
 #endif
 };
 
@@ -86,6 +94,14 @@ static void fenster_draw_rect(id v, SEL s, CGRect r) {
   CGImageRelease(img);
 }
 
+static CVReturn fenster_vblank(CVDisplayLinkRef l, const CVTimeStamp *now,
+                               const CVTimeStamp *out, CVOptionFlags in,
+                               CVOptionFlags *flags, void *vblank) {
+  (void)l, (void)now, (void)out, (void)in, (void)flags;
+  dispatch_semaphore_signal((dispatch_semaphore_t)vblank);
+  return kCVReturnSuccess;
+}
+
 static BOOL fenster_should_close(id v, SEL s, id w) {
   (void)v, (void)s, (void)w;
   msg1(void, NSApp, "terminate:", id, NSApp);
@@ -120,6 +136,12 @@ FENSTER_API int fenster_open(struct fenster *f) {
   msg1(void, f->wnd, "makeKeyAndOrderFront:", id, nil);
   msg(void, f->wnd, "center");
   msg1(void, NSApp, "activateIgnoringOtherApps:", BOOL, YES);
+  CVDisplayLinkRef link;
+  if (CVDisplayLinkCreateWithActiveCGDisplays(&link) != kCVReturnSuccess)
+    return -1;
+  f->vblank = dispatch_semaphore_create(0);
+  CVDisplayLinkSetOutputCallback(link, fenster_vblank, f->vblank);
+  CVDisplayLinkStart(link);
   return 0;
 }
 
@@ -131,6 +153,10 @@ FENSTER_API void fenster_close(struct fenster *f) {
 static const uint8_t FENSTER_KEYCODES[128] = {65,83,68,70,72,71,90,88,67,86,0,66,81,87,69,82,89,84,49,50,51,52,54,53,61,57,55,45,56,48,93,79,85,91,73,80,10,76,74,39,75,59,92,44,47,78,77,46,9,32,96,8,0,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,26,2,3,127,0,5,0,4,0,20,19,18,17,0};
 // clang-format on
 FENSTER_API int fenster_loop(struct fenster *f) {
+  dispatch_semaphore_wait(f->vblank,
+                          dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
+  while (!dispatch_semaphore_wait(f->vblank, DISPATCH_TIME_NOW))
+    ;
   msg1(void, msg(id, f->wnd, "contentView"), "setNeedsDisplay:", BOOL, YES);
   id ev = msg4(id, NSApp,
                "nextEventMatchingMask:untilDate:inMode:dequeue:", NSUInteger,
@@ -266,6 +292,7 @@ FENSTER_API int fenster_loop(struct fenster *f) {
     DispatchMessage(&msg);
   }
   InvalidateRect(f->hwnd, NULL, TRUE);
+  DwmFlush();
   return 0;
 }
 #else
@@ -274,6 +301,11 @@ static int FENSTER_KEYCODES[124] = {XK_BackSpace,8,XK_Delete,127,XK_Down,18,XK_E
 // clang-format on
 FENSTER_API int fenster_open(struct fenster *f) {
   f->dpy = XOpenDisplay(NULL);
+  xcb_connection_t *c = XGetXCBConnection(f->dpy);
+  const xcb_query_extension_reply_t *ext =
+      xcb_get_extension_data(c, &xcb_present_id);
+  if (!ext || !ext->present)
+    return -1;
   int screen = DefaultScreen(f->dpy);
   f->w = XCreateSimpleWindow(f->dpy, RootWindow(f->dpy, screen), 0, 0, f->width,
                              f->height, 0, BlackPixel(f->dpy, screen),
@@ -287,13 +319,23 @@ FENSTER_API int fenster_open(struct fenster *f) {
   XSync(f->dpy, f->w);
   f->img = XCreateImage(f->dpy, DefaultVisual(f->dpy, 0), 24, ZPixmap, 0,
                         (char *)f->buf, f->width, f->height, 32, 0);
+  f->pm = XCreatePixmap(f->dpy, f->w, f->width, f->height,
+                        DefaultDepth(f->dpy, screen));
+  uint32_t eid = xcb_generate_id(c);
+  xcb_present_select_input(c, eid, f->w,
+                           XCB_PRESENT_EVENT_MASK_COMPLETE_NOTIFY);
+  f->present = xcb_register_for_special_xge(c, &xcb_present_id, eid, NULL);
   return 0;
 }
 FENSTER_API void fenster_close(struct fenster *f) { XCloseDisplay(f->dpy); }
 FENSTER_API int fenster_loop(struct fenster *f) {
   XEvent ev;
-  XPutImage(f->dpy, f->w, f->gc, f->img, 0, 0, 0, 0, f->width, f->height);
-  XFlush(f->dpy);
+  xcb_connection_t *c = XGetXCBConnection(f->dpy);
+  XPutImage(f->dpy, f->pm, f->gc, f->img, 0, 0, 0, 0, f->width, f->height);
+  xcb_present_pixmap(c, f->w, f->pm, 0, 0, 0, 0, 0, 0, 0, 0,
+                     XCB_PRESENT_OPTION_COPY, 0, 1, 0, 0, NULL);
+  xcb_flush(c);
+  free(xcb_wait_for_special_event(c, f->present));
   while (XPending(f->dpy)) {
     XNextEvent(f->dpy, &ev);
     switch (ev.type) {

@@ -17,8 +17,8 @@ platform ""
 		inputs_dir: "targets/",
 		x64win: { inputs: ["host.lib", app, "kernel32.lib", "user32.lib", "gdi32.lib", "ucrtbase.lib", "ntdll.lib", "dwmapi.lib"] },
 		arm64win: { inputs: ["host.lib", app, "kernel32.lib", "user32.lib", "gdi32.lib", "ucrtbase.lib", "ntdll.lib", "dwmapi.lib"] },
-		x64glibc: { inputs: ["Scrt1.o", "crti.o", "libhost.a", app, "crtn.o", "libc.so", "libX11.so"] },
-		arm64glibc: { inputs: ["Scrt1.o", "crti.o", "libhost.a", app, "crtn.o", "libc.so", "libX11.so"] },
+		x64glibc: { inputs: ["Scrt1.o", "crti.o", "libhost.a", app, "crtn.o", "libc.so", "libX11.so", "libX11-xcb.so", "libxcb.so", "libxcb-present.so"] },
+		arm64glibc: { inputs: ["Scrt1.o", "crti.o", "libhost.a", app, "crtn.o", "libc.so", "libX11.so", "libX11-xcb.so", "libxcb.so", "libxcb-present.so"] },
 		x64mac: { inputs: ["libhost.a", app] },
 		arm64mac: { inputs: ["libhost.a", app] },
 	}

@@ -41,8 +41,8 @@ pub fn build(b: *std.Build) void {
             dlltool.addArg("-l");
             out.addCopyFileToSource(dlltool.addOutputFileArg(b.fmt("{s}.lib", .{name})), b.fmt("{s}/{s}.lib", .{ dir, name }));
         },
-        .linux => b.getInstallStep().dependOn(&b.addSystemCommand(&.{ "sh", "-c", "mkdir -p $0 && for f in Scrt1.o crti.o crtn.o libc.so libX11.so; do cp -L \"$(cc -print-file-name=$f)\" $0/; done", dir }).step),
-        .macos => b.getInstallStep().dependOn(&b.addSystemCommand(&.{ "sh", "-c", "s=$(xcrun --show-sdk-path) d=$0/../macos-sysroot && mkdir -p $d/usr/lib && cp $s/usr/lib/libSystem*.tbd $s/usr/lib/libobjc*.tbd $d/usr/lib/ && for f in AppKit CoreGraphics Foundation; do mkdir -p $d/System/Library/Frameworks/$f.framework && cp $s/System/Library/Frameworks/$f.framework/$f.tbd $d/System/Library/Frameworks/$f.framework/; done", dir }).step),
+        .linux => b.getInstallStep().dependOn(&b.addSystemCommand(&.{ "sh", "-c", "mkdir -p $0 && for f in Scrt1.o crti.o crtn.o libc.so libX11.so libX11-xcb.so libxcb.so libxcb-present.so; do cp -L \"$(cc -print-file-name=$f)\" $0/; done", dir }).step),
+        .macos => b.getInstallStep().dependOn(&b.addSystemCommand(&.{ "sh", "-c", "s=$(xcrun --show-sdk-path) d=$0/../macos-sysroot && mkdir -p $d/usr/lib && cp $s/usr/lib/libSystem*.tbd $s/usr/lib/libobjc*.tbd $d/usr/lib/ && for f in AppKit CoreGraphics CoreVideo Foundation; do mkdir -p $d/System/Library/Frameworks/$f.framework && cp $s/System/Library/Frameworks/$f.framework/$f.tbd $d/System/Library/Frameworks/$f.framework/; done", dir }).step),
         else => unreachable,
     }
 }

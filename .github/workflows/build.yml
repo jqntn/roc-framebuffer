@@ -24,7 +24,7 @@ jobs:
         with:
           version: 0.17.1
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libx11-xcb-dev libxcb-present-dev
       - run: zig build
       - uses: actions/upload-artifact@v4
         with:

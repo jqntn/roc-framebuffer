@@ -11,14 +11,12 @@ const Fenster = extern struct {
     x: c_int = 0,
     y: c_int = 0,
     mouse: c_int = 0,
-    native: [4]usize = @splat(0),
+    native: [6]usize = @splat(0),
 };
 
 extern fn fenster_open(f: *Fenster) c_int;
 extern fn fenster_loop(f: *Fenster) c_int;
 extern fn fenster_time() i64;
-extern fn fenster_sleep(ms: i64) void;
-extern fn DwmFlush() c_long;
 extern fn malloc(size: usize) ?*anyopaque;
 extern fn realloc(ptr: *anyopaque, size: usize) ?*anyopaque;
 extern fn free(ptr: *anyopaque) void;
@@ -117,7 +115,6 @@ fn start() callconv(.c) c_int {
     const io = pool.io();
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
-    var last = t0;
     var frame = roc_init();
     while (true) {
         frame = roc_update(frame.state, frame.items);
@@ -133,13 +130,6 @@ fn start() callconv(.c) c_int {
         if (items_rc) |rc| rc.* = items_count;
         refcount(frame.state).* = 1;
         if (fenster_loop(&f) != 0) break;
-        if (builtin.os.tag == .windows) {
-            _ = DwmFlush();
-        } else {
-            const elapsed = fenster_time() - last;
-            if (elapsed < 16) fenster_sleep(16 - elapsed);
-            last = fenster_time();
-        }
     }
     exit(0);
 }
