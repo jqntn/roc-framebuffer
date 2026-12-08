@@ -4,24 +4,28 @@ import pf.Fb
 
 size = || { width: 1280, height: 720 }
 
-init = || { t: 0, mouse: { x: 0, y: 0, down: Bool.False }, x: 640, y: 360 }
+init = || { ms: 0, t: 0, mouse: { x: 0, y: 0, down: Bool.False }, x: 640.0, y: 360.0 }
+
+axis! = |pos, neg| (if (Fb.key!(pos)) 1.0 else 0.0) - (if (Fb.key!(neg)) 1.0 else 0.0)
 
 update! = |s| {
-	step = 6
+	now = Fb.time!()
+	step = 0.4 * (now - s.ms).to_f32()
 	{
-		t: (Fb.time!() * 60 // 1000).to_u32_wrap(),
+		ms: now,
+		t: (now * 60 // 1000).to_u32_wrap(),
 		mouse: Fb.mouse!(),
-		x: s.x + (if (Fb.key!(19)) step else 0) - (if (Fb.key!(20)) step else 0),
-		y: s.y + (if (Fb.key!(18)) step else 0) - (if (Fb.key!(17)) step else 0),
+		x: s.x + step * axis!(19, 20),
+		y: s.y + step * axis!(18, 17),
 	}
 }
 
 pixel = |s, x, y, _width, _height| {
-	dx = x - s.x
-	dy = y - s.y
+	dx = x.to_f32() - s.x
+	dy = y.to_f32() - s.y
 	if (x - s.mouse.x).abs() < 8 and (y - s.mouse.y).abs() < 8 {
 		if (s.mouse.down) 0xFF4040 else 0xFFFFFF
-	} else if dx * dx + dy * dy < 40 * 40 {
+	} else if dx * dx + dy * dy < 40.0 * 40.0 {
 		0xFFFF00
 	} else {
 		(x.to_u32_wrap() + s.t) % 256 * 0x10000 + (y.to_u32_wrap() + s.t * 2) % 256 * 0x100 + 128
