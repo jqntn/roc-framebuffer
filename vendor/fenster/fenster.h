@@ -34,6 +34,7 @@ struct fenster {
   int x;
   int y;
   int mouse;
+  int vsync;
 #if defined(__APPLE__)
   id wnd;
   dispatch_semaphore_t vblank;
@@ -154,8 +155,9 @@ FENSTER_API void fenster_close(struct fenster *f) {
 static const uint8_t FENSTER_KEYCODES[128] = {65,83,68,70,72,71,90,88,67,86,0,66,81,87,69,82,89,84,49,50,51,52,54,53,61,57,55,45,56,48,93,79,85,91,73,80,10,76,74,39,75,59,92,44,47,78,77,46,9,32,96,8,0,27,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,26,2,3,127,0,5,0,4,0,20,19,18,17,0};
 // clang-format on
 FENSTER_API int fenster_loop(struct fenster *f) {
-  dispatch_semaphore_wait(f->vblank,
-                          dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
+  if (f->vsync)
+    dispatch_semaphore_wait(
+        f->vblank, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
   while (!dispatch_semaphore_wait(f->vblank, DISPATCH_TIME_NOW))
     ;
   msg1(void, msg(id, f->wnd, "contentView"), "setNeedsDisplay:", BOOL, YES);
@@ -293,7 +295,8 @@ FENSTER_API int fenster_loop(struct fenster *f) {
     DispatchMessage(&msg);
   }
   InvalidateRect(f->hwnd, NULL, TRUE);
-  DwmFlush();
+  if (f->vsync)
+    DwmFlush();
   return 0;
 }
 #else
@@ -339,7 +342,9 @@ FENSTER_API int fenster_loop(struct fenster *f) {
   f->img->data = (char *)f->buf;
   XPutImage(f->dpy, f->pm, f->gc, f->img, 0, 0, 0, 0, f->width, f->height);
   xcb_present_pixmap(c, f->w, f->pm, 0, 0, 0, 0, 0, 0, 0, 0,
-                     XCB_PRESENT_OPTION_COPY, 0, 1, 0, 0, NULL);
+                     XCB_PRESENT_OPTION_COPY |
+                         (f->vsync ? 0 : XCB_PRESENT_OPTION_ASYNC),
+                     0, 1, 0, 0, NULL);
   xcb_flush(c);
   free(xcb_wait_for_special_event(c, f->present));
   while (XPending(f->dpy)) {

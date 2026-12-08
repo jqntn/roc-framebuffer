@@ -39,9 +39,14 @@ Each frame the host calls `update!` once on one thread, then calls `pixel(state,
 
 See `examples/demo.roc`.
 
-## Pipelining
+## Settings
 
-Set `ROC_FB_PIPELINE=1` to render the next frame while the window presents the current one. It is off by default because it adds one frame of input lag. It only raises the frame rate when rendering a frame takes almost a whole display refresh, so that presenting it would miss the next vblank.
+Environment variables read at startup:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `ROC_FB_VSYNC` | `1` | `0` stops waiting for the display's vblank, so the frame rate is no longer capped at the refresh rate. Frames the display cannot show are dropped or tear. |
+| `ROC_FB_PIPELINE` | `0` | `1` renders the next frame while the window presents the current one, at the cost of one frame of input lag. It only raises the frame rate with vsync off, or when rendering a frame takes almost a whole display refresh so that presenting it would miss the next vblank. |
 
 ## Caveats
 

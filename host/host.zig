@@ -11,6 +11,7 @@ const Fenster = extern struct {
     x: c_int = 0,
     y: c_int = 0,
     mouse: c_int = 0,
+    vsync: c_int = 1,
     native: [6]usize = @splat(0),
 };
 
@@ -82,6 +83,11 @@ fn listRefcount(list: RocList) ?*isize {
     return @ptrFromInt(data - @sizeOf(isize));
 }
 
+fn flag(name: [*:0]const u8, default: bool) bool {
+    const v = std.mem.span(getenv(name) orelse return default);
+    return if (std.mem.eql(u8, v, "1")) true else if (std.mem.eql(u8, v, "0")) false else default;
+}
+
 fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
     _ = write(2, prefix.ptr, @intCast(prefix.len));
     _ = write(2, bytes, @intCast(len));
@@ -135,14 +141,14 @@ fn start() callconv(.c) c_int {
     if (size.width < 1 or size.height < 1 or size.width > 8192 or size.height > 8192) die("size: width and height must be in 1..8192");
     const n: usize = @intCast(size.width * size.height);
     for (&bufs) |*b| b.* = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
-    f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = bufs[1] };
+    f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = bufs[1], .vsync = @intFromBool(flag("ROC_FB_VSYNC", true)) };
     if (fenster_open(&f) != 0) die("could not open a window");
     var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
     const io = pool.io();
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
     _ = std.Thread.spawn(.{}, render, .{ io, workers }) catch die("could not start the render thread");
-    const pipeline = if (getenv("ROC_FB_PIPELINE")) |v| std.mem.eql(u8, std.mem.span(v), "1") else false;
+    const pipeline = flag("ROC_FB_PIPELINE", false);
     var front: usize = 0;
     while (true) {
         filled.waitUncancelable(io);
