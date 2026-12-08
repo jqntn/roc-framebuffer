@@ -1,4 +1,4 @@
-app [size, init, update!, pixel] { pf: platform "../platform/main.roc" }
+app [init, pixel, size, update!] { pf: platform "../platform/main.roc" }
 
 import pf.Fb
 

@@ -1,9 +1,9 @@
 platform ""
 	requires {
 		[State : state, Item : item] for init : () -> (state, List(item)),
-		size : () -> { width : I32, height : I32 },
-		update! : State, List(Item) => (State, List(Item)),
 		pixel : State, List(Item), I32, I32, I32, I32 -> U32,
+		size : () -> { width : I32, height : I32 },
+		update! : State, List(Item) => (State, List(Item))
 	}
 	exposes [Fb]
 	packages {}
