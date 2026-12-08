@@ -4,9 +4,14 @@
 
 A Roc platform that draws a window pixel by pixel, like a fragment shader. The Zig host calls your pure `pixel` function for every pixel, spread across all CPU cores.
 
-## Build and run
+## Requirements
 
-Requires Zig 0.17.1 (and `libx11-dev`, `libx11-xcb-dev` and `libxcb-present-dev` on Linux).
+- [Zig](https://ziglang.org) 0.17.1 to build the host
+- [Roc](https://www.roc-lang.org) to run apps
+- Linux: `libx11-dev`, `libx11-xcb-dev` and `libxcb-present-dev`
+- macOS: the Xcode command line tools
+
+## Build and run
 
 ```sh
 zig build
@@ -43,3 +48,7 @@ See `examples/demo.roc`.
 **Loop with `while`, not `for`, in `pixel`.** In dev builds, a `for` loop allocates on every pixel.
 
 Tested on Windows. CI builds the host for Linux and macOS, but it has not been run there.
+
+## Third-party
+
+- [fenster](https://github.com/zserge/fenster) (MIT) for the window and input, modified in `vendor/fenster`
