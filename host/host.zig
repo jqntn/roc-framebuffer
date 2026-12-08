@@ -25,21 +25,28 @@ extern fn free(ptr: *anyopaque) void;
 extern fn write(fd: c_int, buf: [*]const u8, len: c_uint) c_int;
 extern fn exit(code: c_int) noreturn;
 extern fn roc_size() Size;
-extern fn roc_pixel(x: i32, y: i32, w: i32, h: i32, t: u64, mouse: Mouse) u32;
+extern fn roc_init() *anyopaque;
+extern fn roc_update(state: *anyopaque) *anyopaque;
+extern fn roc_pixel(state: *anyopaque, x: i32, y: i32, w: i32, h: i32) u32;
 
 const Size = extern struct { height: i32, width: i32 };
 const Mouse = extern struct { x: i32, y: i32, down: bool };
 
 var f: Fenster = undefined;
+var t0: i64 = 0;
 var next_row: std.atomic.Value(usize) = .init(0);
 
-fn rows(t: u64, mouse: Mouse) void {
+fn rows(state: *anyopaque) void {
     const w: usize = @intCast(f.width);
     while (true) {
         const y = next_row.fetchAdd(1, .monotonic);
         if (y >= f.height) return;
-        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(@intCast(x), @intCast(y), f.width, f.height, t, mouse);
+        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(state, @intCast(x), @intCast(y), f.width, f.height);
     }
+}
+
+fn refcount(box: *anyopaque) *isize {
+    return @ptrFromInt(@intFromPtr(box) - @sizeOf(isize));
 }
 
 fn print(prefix: []const u8, bytes: [*]const u8, len: usize) void {
@@ -78,6 +85,18 @@ export fn roc_crashed(bytes: [*]const u8, len: usize) void {
     exit(1);
 }
 
+export fn roc_fb_mouse() Mouse {
+    return .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
+}
+
+export fn roc_fb_key(k: u8) bool {
+    return f.keys[k] != 0;
+}
+
+export fn roc_fb_time() u64 {
+    return @intCast(@max(0, fenster_time() - t0));
+}
+
 fn start() callconv(.c) c_int {
     const size = roc_size();
     if (size.width < 1 or size.height < 1 or size.width > 8192 or size.height > 8192) die("size: width and height must be in 1..8192");
@@ -88,16 +107,18 @@ fn start() callconv(.c) c_int {
     var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
     const io = pool.io();
     const workers = std.Thread.getCpuCount() catch 1;
-    const t0 = fenster_time();
+    t0 = fenster_time();
     var last = t0;
+    var state = roc_init();
     while (true) {
-        const t: u64 = @intCast(fenster_time() - t0);
-        const mouse: Mouse = .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
+        state = roc_update(state);
+        refcount(state).* = 0;
         next_row.store(0, .monotonic);
         var group: std.Io.Group = .init;
-        for (1..workers) |_| group.async(io, rows, .{ t, mouse });
-        rows(t, mouse);
+        for (1..workers) |_| group.async(io, rows, .{state});
+        rows(state);
         group.await(io) catch {};
+        refcount(state).* = 1;
         if (fenster_loop(&f) != 0) break;
         if (builtin.os.tag == .windows) {
             _ = DwmFlush();
