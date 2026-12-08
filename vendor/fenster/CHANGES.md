@@ -18,6 +18,7 @@ Based on [zserge/fenster](https://github.com/zserge/fenster) at `e700581`. Only 
 - Window is not resizable (min and max size hints set to the framebuffer size).
 - Frames are drawn to a pixmap and shown with the X Present extension; `fenster_loop` waits for `PresentCompleteNotify`.
 - `fenster_open` fails if Present is unavailable. Links `X11-xcb`, `xcb`, `xcb-present`.
+- `fenster_loop` draws from the current `f->buf`, so the host can swap buffers between frames.
 
 ## macOS
 

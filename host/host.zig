@@ -35,13 +35,38 @@ const Frame = extern struct { items: RocList, state: *anyopaque };
 var f: Fenster = undefined;
 var t0: i64 = 0;
 var next_row: std.atomic.Value(usize) = .init(0);
+var bufs: [2][*]u32 = undefined;
+var filled: std.Io.Semaphore = .{};
+var empty: std.Io.Semaphore = .{ .permits = 1 };
 
-fn rows(state: *anyopaque, items: RocList) void {
+fn rows(buf: [*]u32, state: *anyopaque, items: RocList) void {
     const w: usize = @intCast(f.width);
     while (true) {
         const y = next_row.fetchAdd(1, .monotonic);
         if (y >= f.height) return;
-        for (f.buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(state, items, @intCast(x), @intCast(y), f.width, f.height);
+        for (buf[y * w ..][0..w], 0..) |*p, x| p.* = roc_pixel(state, items, @intCast(x), @intCast(y), f.width, f.height);
+    }
+}
+
+fn render(io: std.Io, workers: usize) void {
+    var frame = roc_init();
+    var back: usize = 0;
+    while (true) {
+        empty.waitUncancelable(io);
+        frame = roc_update(frame.state, frame.items);
+        refcount(frame.state).* = 0;
+        const items_rc = listRefcount(frame.items);
+        const items_count = if (items_rc) |rc| rc.* else 0;
+        if (items_rc) |rc| rc.* = 0;
+        next_row.store(0, .monotonic);
+        var group: std.Io.Group = .init;
+        for (1..workers) |_| group.async(io, rows, .{ bufs[back], frame.state, frame.items });
+        rows(bufs[back], frame.state, frame.items);
+        group.await(io) catch {};
+        if (items_rc) |rc| rc.* = items_count;
+        refcount(frame.state).* = 1;
+        filled.post(io);
+        back ^= 1;
     }
 }
 
@@ -93,11 +118,11 @@ export fn roc_crashed(bytes: [*]const u8, len: usize) void {
 }
 
 export fn roc_fb_mouse() Mouse {
-    return .{ .x = f.x, .y = f.y, .down = f.mouse != 0 };
+    return .{ .x = @atomicLoad(c_int, &f.x, .monotonic), .y = @atomicLoad(c_int, &f.y, .monotonic), .down = @atomicLoad(c_int, &f.mouse, .monotonic) != 0 };
 }
 
 export fn roc_fb_key(k: u8) bool {
-    return f.keys[k] != 0;
+    return @atomicLoad(c_int, &f.keys[k], .monotonic) != 0;
 }
 
 export fn roc_fb_time() u64 {
@@ -108,27 +133,20 @@ fn start() callconv(.c) c_int {
     const size = roc_size();
     if (size.width < 1 or size.height < 1 or size.width > 8192 or size.height > 8192) die("size: width and height must be in 1..8192");
     const n: usize = @intCast(size.width * size.height);
-    const buf: [*]u32 = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
-    f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = buf };
+    for (&bufs) |*b| b.* = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
+    f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = bufs[1] };
     if (fenster_open(&f) != 0) die("could not open a window");
     var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
     const io = pool.io();
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
-    var frame = roc_init();
+    _ = std.Thread.spawn(.{}, render, .{ io, workers }) catch die("could not start the render thread");
+    var front: usize = 0;
     while (true) {
-        frame = roc_update(frame.state, frame.items);
-        refcount(frame.state).* = 0;
-        const items_rc = listRefcount(frame.items);
-        const items_count = if (items_rc) |rc| rc.* else 0;
-        if (items_rc) |rc| rc.* = 0;
-        next_row.store(0, .monotonic);
-        var group: std.Io.Group = .init;
-        for (1..workers) |_| group.async(io, rows, .{ frame.state, frame.items });
-        rows(frame.state, frame.items);
-        group.await(io) catch {};
-        if (items_rc) |rc| rc.* = items_count;
-        refcount(frame.state).* = 1;
+        filled.waitUncancelable(io);
+        f.buf = bufs[front];
+        front ^= 1;
+        empty.post(io);
         if (fenster_loop(&f) != 0) break;
     }
     exit(0);

@@ -336,6 +336,7 @@ FENSTER_API void fenster_close(struct fenster *f) { XCloseDisplay(f->dpy); }
 FENSTER_API int fenster_loop(struct fenster *f) {
   XEvent ev;
   xcb_connection_t *c = XGetXCBConnection(f->dpy);
+  f->img->data = (char *)f->buf;
   XPutImage(f->dpy, f->pm, f->gc, f->img, 0, 0, 0, 0, f->width, f->height);
   xcb_present_pixmap(c, f->w, f->pm, 0, 0, 0, 0, 0, 0, 0, 0,
                      XCB_PRESENT_OPTION_COPY, 0, 1, 0, 0, NULL);
