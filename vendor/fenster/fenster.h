@@ -15,6 +15,7 @@
 #include <X11/XKBlib.h>
 #include <X11/Xlib-xcb.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <xcb/present.h>
 #include <time.h>
@@ -315,6 +316,10 @@ FENSTER_API int fenster_open(struct fenster *f) {
                ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask |
                    ButtonReleaseMask | PointerMotionMask);
   XStoreName(f->dpy, f->w, f->title);
+  XSizeHints hints = {.flags = PMinSize | PMaxSize,
+                      .min_width = f->width, .min_height = f->height,
+                      .max_width = f->width, .max_height = f->height};
+  XSetWMNormalHints(f->dpy, f->w, &hints);
   XMapWindow(f->dpy, f->w);
   XSync(f->dpy, f->w);
   f->img = XCreateImage(f->dpy, DefaultVisual(f->dpy, 0), 24, ZPixmap, 0,
