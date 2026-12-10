@@ -140,7 +140,9 @@ fn start() callconv(.c) c_int {
     const size = roc_size();
     if (size.width < 1 or size.height < 1 or size.width > 8192 or size.height > 8192) die("size: width and height must be in 1..8192");
     const n: usize = @intCast(size.width * size.height);
-    for (&bufs) |*b| b.* = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
+    const pipeline = flag("ROC_FB_PIPELINE", false);
+    bufs[0] = @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory")));
+    bufs[1] = if (pipeline) @ptrCast(@alignCast(malloc(n * 4) orelse die("out of memory"))) else bufs[0];
     f = .{ .title = "Roc", .width = size.width, .height = size.height, .buf = bufs[1], .vsync = @intFromBool(flag("ROC_FB_VSYNC", true)) };
     if (fenster_open(&f) != 0) die("could not open a window");
     var pool: std.Io.Threaded = .init(std.heap.c_allocator, .{});
@@ -148,7 +150,6 @@ fn start() callconv(.c) c_int {
     const workers = std.Thread.getCpuCount() catch 1;
     t0 = fenster_time();
     _ = std.Thread.spawn(.{}, render, .{ io, workers }) catch die("could not start the render thread");
-    const pipeline = flag("ROC_FB_PIPELINE", false);
     var front: usize = 0;
     while (true) {
         filled.waitUncancelable(io);
